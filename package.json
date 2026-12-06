@@ -1,0 +1,38 @@
+{
+  "name": "orca-dot-bot",
+  "version": "0.1.0-alpha.1",
+  "description": "Local Agent Client Protocol (ACP) stdio bridge connecting a signed-in Windows ChatGPT Desktop (Dot) conversation to Orca native Bots without intermediate model turns.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "chatgpt-dot-acp": "./bin/chatgpt-dot-acp.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "CONTRIBUTING.md",
+    "bin/",
+    "src/",
+    "scripts/"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "verify:mock": "node scripts/verify-roundtrip.mjs --mock",
+    "verify:desktop": "node scripts/verify-roundtrip.mjs --desktop",
+    "audit:privacy": "node scripts/privacy-audit.mjs"
+  },
+  "keywords": [
+    "orca",
+    "acp",
+    "agent-client-protocol",
+    "chatgpt-desktop",
+    "windows-ui-automation",
+    "bot"
+  ]
+}

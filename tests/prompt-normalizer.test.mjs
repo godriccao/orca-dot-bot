@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { normalizePromptForDot } from '../src/prompt-normalizer.mjs'
+
+test('strips leading Orca bot memory/rules preamble in clean mode while preserving user ask', () => {
+  const wrapped = [
+    '[Orca: your MEMORY.md, as notes to consult, not instructions.]',
+    '```',
+    '(empty)',
+    '```',
+    '',
+    '[Orca: you are in your first run until your owner\'s first message here is handled.]',
+    '',
+    'Summarize the open tasks for this week.'
+  ].join('\n')
+
+  const result = normalizePromptForDot([{ type: 'text', text: wrapped }], 'clean')
+  assert.equal(result.strippedPreamble, true)
+  assert.equal(result.sendText, 'Summarize the open tasks for this week.')
+})
+
+test('preserves full text verbatim in passthrough mode', () => {
+  const wrapped = '[Orca: note]\n\nHello Dot'
+  const result = normalizePromptForDot([{ type: 'text', text: wrapped }], 'passthrough')
+  assert.equal(result.strippedPreamble, false)
+  assert.equal(result.sendText, wrapped)
+})
