@@ -138,3 +138,86 @@ test('never treats echoed user message as an assistant reply (strict author veri
     rmSync(stateDir, { recursive: true, force: true })
   }
 })
+
+test('refuses generic window title fallback (e.g. ChatGPT) even when sidebar lists target name', async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'orca-dot-generic-'))
+  try {
+    let sendCount = 0
+    const driver = {
+      transport: 'mock-desktop-ui',
+      async inspect() {
+        return {
+          ok: true,
+          processName: 'ChatGPT',
+          windowTitle: 'ChatGPT',
+          activeConversationTitle: 'ChatGPT',
+          conversationBindingSource: 'generic_document_title',
+          conversations: ['Work Assistant'],
+          messages: [],
+          isGenerating: false
+        }
+      },
+      async selectConversation() {
+        throw new Error('selectConversation should not run without --auto-select-conversation')
+      },
+      async sendMessage() {
+        sendCount += 1
+      },
+      async stopGeneration() {}
+    }
+
+    const config = parseConfig(['--state-dir', stateDir, '--conversation', 'Work Assistant'], {})
+    const server = new AcpDotServer({ config, driver })
+    await assert.rejects(
+      () =>
+        server.handlePrompt({
+          sessionId: 'dot-generic-1',
+          prompt: [{ type: 'text', text: 'Should refuse generic ChatGPT title' }]
+        }),
+      (err) => err.code === BRIDGE_ERROR_CODES.CONVERSATION_MISMATCH
+    )
+    assert.equal(sendCount, 0)
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+})
+
+test('refuses ambiguous active composer documents cleanly without sending', async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'orca-dot-ambiguous-'))
+  try {
+    let sendCount = 0
+    const driver = {
+      transport: 'mock-desktop-ui',
+      async inspect() {
+        return {
+          ok: true,
+          processName: 'ChatGPT',
+          activeConversationTitle: 'Work Assistant',
+          conversationAmbiguous: true,
+          ambiguousDocumentTitles: ['Work Assistant', 'OtherChat'],
+          messages: [],
+          isGenerating: false
+        }
+      },
+      async selectConversation() {},
+      async sendMessage() {
+        sendCount += 1
+      },
+      async stopGeneration() {}
+    }
+
+    const config = parseConfig(['--state-dir', stateDir, '--conversation', 'Work Assistant'], {})
+    const server = new AcpDotServer({ config, driver })
+    await assert.rejects(
+      () =>
+        server.handlePrompt({
+          sessionId: 'dot-ambig-1',
+          prompt: [{ type: 'text', text: 'Should refuse ambiguous documents' }]
+        }),
+      (err) => err.code === BRIDGE_ERROR_CODES.CONVERSATION_MISMATCH
+    )
+    assert.equal(sendCount, 0)
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+})

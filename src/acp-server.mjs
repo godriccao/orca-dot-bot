@@ -5,6 +5,7 @@ import {
   BRIDGE_ERROR_CODES,
   BridgeError,
   isAllowedChatGptProcess,
+  isGenericConversationTitle,
   matchesConversationTitle
 } from './bridge-contract.mjs'
 import { DEFAULT_MODEL_ID, DEFAULT_MODEL_NAME } from './config.mjs'
@@ -13,7 +14,7 @@ import { appendAuditEvidence, buildTurnEvidence } from './evidence-audit.mjs'
 import { canonicalizeMessage, normalizePromptForDot } from './prompt-normalizer.mjs'
 import { SessionStore } from './session-store.mjs'
 
-export const PACKAGE_VERSION = '0.1.0-alpha.1'
+export const PACKAGE_VERSION = '0.1.0-alpha.2'
 
 /**
  * Standard Agent Client Protocol (ACP) JSON-RPC 2.0 server over stdio (or injected streams).
@@ -327,8 +328,12 @@ export class AcpDotServer {
       // 3. Inspect target desktop window and enforce process + conversation ownership.
       let state = await this.inspectVerifiedSession(session, controller.signal, true)
 
-      // Bind conversation title on first turn if none was configured up front.
-      if (!session.conversationTitle && state.activeConversationTitle) {
+      // Bind conversation title on first turn if none was configured up front (never bind generic shell titles).
+      if (
+        !session.conversationTitle &&
+        state.activeConversationTitle &&
+        !isGenericConversationTitle(state.activeConversationTitle)
+      ) {
         session = this.sessionStore.upsert({
           sessionId: session.sessionId,
           conversationTitle: state.activeConversationTitle,
@@ -338,9 +343,12 @@ export class AcpDotServer {
 
       const baselineMessages = Array.isArray(state.messages) ? state.messages : []
       const baselineAssistants = baselineMessages.filter((m) => m && m.role === 'assistant')
+      const baselineUsers = baselineMessages.filter((m) => m && m.role === 'user')
       const beforeAssistantCount = baselineAssistants.length
       const beforeLastAssistantText =
         beforeAssistantCount > 0 ? String(baselineAssistants[beforeAssistantCount - 1].text || '') : ''
+      const beforeLastUserText =
+        baselineUsers.length > 0 ? String(baselineUsers[baselineUsers.length - 1].text || '') : ''
 
       // 4. Desktop tail duplicate protection (handles crash/reconnect after text already hit UI).
       const tailCheck = this.dedupeGuard.checkDesktopTail({
@@ -399,6 +407,7 @@ export class AcpDotServer {
         sessionId,
         beforeAssistantCount,
         beforeLastAssistantText,
+        beforeLastUserText,
         outboundText: sendText,
         updateMeta,
         signal: controller.signal
@@ -464,17 +473,34 @@ export class AcpDotServer {
 
     const boundTitle = session.conversationTitle
     const matchMode = session.conversationMatch || this.config.conversationMatch
+    if (state.conversationAmbiguous) {
+      throw new BridgeError(
+        BRIDGE_ERROR_CODES.CONVERSATION_MISMATCH,
+        'Multiple active ChatGPT Desktop documents expose conflicting conversation titles. Refusing to guess.',
+        {
+          boundConversationTitle: boundTitle ?? null,
+          observedConversationTitle: state.activeConversationTitle ?? null,
+          ambiguousTitles: state.ambiguousDocumentTitles ?? [],
+          matchMode
+        }
+      )
+    }
+
     if (boundTitle && !matchesConversationTitle(state.activeConversationTitle, boundTitle, matchMode)) {
       if (allowAutoSelect && this.config.autoSelectConversation) {
         state = await this.driver.selectConversation(boundTitle, matchMode, signal)
       }
-      if (!matchesConversationTitle(state.activeConversationTitle, boundTitle, matchMode)) {
+      if (
+        state.conversationAmbiguous ||
+        !matchesConversationTitle(state.activeConversationTitle, boundTitle, matchMode)
+      ) {
         throw new BridgeError(
           BRIDGE_ERROR_CODES.CONVERSATION_MISMATCH,
           `Active ChatGPT Desktop conversation "${state.activeConversationTitle || '(none)'}" does not match bound session conversation "${boundTitle}". Refusing to send.`,
           {
             boundConversationTitle: boundTitle,
             observedConversationTitle: state.activeConversationTitle ?? null,
+            conversationBindingSource: state.conversationBindingSource ?? null,
             matchMode
           }
         )
@@ -492,6 +518,8 @@ export class AcpDotServer {
     let lastObservedTitle = input.session.conversationTitle
     let lastProcessName = 'ChatGPT'
     let lastAssistantCount = input.beforeAssistantCount
+    let lastObservedTailRole = null
+    let lastGeneratingState = false
 
     while (this.now() <= deadline) {
       if (input.signal.aborted) {
@@ -513,22 +541,53 @@ export class AcpDotServer {
       const state = await this.inspectVerifiedSession(input.session, input.signal, false)
       lastObservedTitle = state.activeConversationTitle ?? lastObservedTitle
       lastProcessName = state.processName ?? lastProcessName
+      lastGeneratingState = Boolean(state.isGenerating)
 
       const messages = Array.isArray(state.messages) ? state.messages : []
       const assistantMessages = messages.filter((m) => m && m.role === 'assistant')
+      const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null
+      lastObservedTailRole = lastMessage?.role ?? null
       lastAssistantCount = assistantMessages.length
 
       // Strict author verification: only consider genuine `assistant` nodes that appeared
-      // after the pre-send baseline (never accept `user` echoes).
+      // after the pre-send baseline (never accept `user` echoes). In virtualized desktop
+      // scroll lists, appending new turns at the bottom can unmount older top turns so total
+      // `assistantMessages.length` stays <= baseline; verify via changed trailing assistant
+      // reply or a new preceding `user` turn.
+      const latestAssistant =
+        assistantMessages.length > 0 ? assistantMessages[assistantMessages.length - 1] : null
+      const latestAssistantIndex = latestAssistant ? messages.lastIndexOf(latestAssistant) : -1
+      let lastUserIndex = -1
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i]?.role === 'user') {
+          lastUserIndex = i
+          break
+        }
+      }
+      const hasNewPrecedingUser =
+        lastUserIndex >= 0 &&
+        latestAssistantIndex > lastUserIndex &&
+        canonicalizeMessage(messages[lastUserIndex]?.text) !== canonicalizeMessage(input.beforeLastUserText)
+
       let candidate = null
+      let virtualizedNewReply = false
       if (assistantMessages.length > input.beforeAssistantCount) {
-        candidate = assistantMessages[assistantMessages.length - 1]
+        candidate = latestAssistant
+      } else if (
+        lastMessage?.role === 'assistant' &&
+        latestAssistant &&
+        (canonicalizeMessage(latestAssistant.text) !== canonicalizeMessage(input.beforeLastAssistantText) ||
+          hasNewPrecedingUser)
+      ) {
+        candidate = latestAssistant
+        virtualizedNewReply = true
       }
 
       const candidateText = candidate && typeof candidate.text === 'string' ? candidate.text.trim() : ''
       if (candidate && candidateText.length > 0) {
-        // Guard against mislabeled user echo if UIA tree ever duplicates outbound text at index boundary.
+        // Guard against mislabeled baseline if UIA tree ever duplicates outbound text at index boundary.
         const isUnchangedBaseline =
+          !virtualizedNewReply &&
           assistantMessages.length === input.beforeAssistantCount &&
           canonicalizeMessage(candidateText) === canonicalizeMessage(input.beforeLastAssistantText)
         if (!isUnchangedBaseline) {
@@ -573,6 +632,8 @@ export class AcpDotServer {
       {
         beforeAssistantCount: input.beforeAssistantCount,
         afterAssistantCount: lastAssistantCount,
+        lastMessageRole: lastObservedTailRole,
+        isGenerating: lastGeneratingState,
         observedConversationTitle: lastObservedTitle
       }
     )

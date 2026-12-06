@@ -31,9 +31,24 @@ export const BRIDGE_ERROR_CODES = Object.freeze({
   UIA_ERROR: 'uia_error'
 })
 
+const GENERIC_WINDOW_TITLES = new Set(['chatgpt', 'chatgpt classic', 'openai'])
+
+/**
+ * Returns true when a title only identifies the host application shell rather than a real conversation.
+ *
+ * @param {string | null | undefined} title
+ * @returns {boolean}
+ */
+export function isGenericConversationTitle(title) {
+  if (!title || typeof title !== 'string') {
+    return true
+  }
+  return GENERIC_WINDOW_TITLES.has(title.trim().toLowerCase())
+}
+
 /**
  * Checks whether `observedTitle` matches `expectedTitle` under the configured strategy.
- * Matching is case-insensitive and trims surrounding whitespace.
+ * Generic application window titles never count as a valid conversation match.
  *
  * @param {string | null | undefined} observedTitle
  * @param {string | null | undefined} expectedTitle
@@ -44,7 +59,7 @@ export function matchesConversationTitle(observedTitle, expectedTitle, matchMode
   if (!expectedTitle || !expectedTitle.trim()) {
     return true
   }
-  if (!observedTitle || !observedTitle.trim()) {
+  if (!observedTitle || !observedTitle.trim() || isGenericConversationTitle(observedTitle)) {
     return false
   }
   const observed = observedTitle.trim().toLowerCase()

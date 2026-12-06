@@ -5,7 +5,8 @@
 
 const ORCA_PREAMBLE_BLOCK_PATTERNS = [
   /^\[Orca:[^\]]*\][\s\S]*?(?=\n{2,}|\s*$)/i,
-  /^\[Orca rules update\][\s\S]*?(?=\n{2,}|\s*$)/i
+  /^\[Orca rules update\][\s\S]*?(?=\n{2,}|\s*$)/i,
+  /^## First run\n+(?:- [^\n]+\n?)+/i
 ]
 
 const ORCA_FULL_PREAMBLE_START = /^You are [^\n]{1,128}, a bot that runs in Orca\. Your home is the current folder\.\n/

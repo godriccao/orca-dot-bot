@@ -51,6 +51,9 @@ test(
       assert.equal(result.ok, true)
       assert.equal(result.bridge, 'ChatGptDotBridge')
       assert.equal(typeof result.desktopName, 'string')
+      const rules = await driver.invokeBridge(['self-test-rules'])
+      assert.equal(rules.ok, true)
+      assert.equal(rules.checksPassed, 7)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

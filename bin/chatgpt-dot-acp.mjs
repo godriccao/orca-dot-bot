@@ -60,14 +60,25 @@ async function main() {
     let desktopError = null
     try {
       const state = await driver.inspect()
+      const messages = Array.isArray(state.messages) ? state.messages : []
       desktop = {
         processName: state.processName,
         windowTitle: state.windowTitle,
         activeConversationTitle: state.activeConversationTitle,
+        conversationBindingSource: state.conversationBindingSource ?? null,
+        conversationAmbiguous: state.conversationAmbiguous === true,
+        composerInActiveDocument: state.composerInActiveDocument === true,
+        documentCount: state.documentCount ?? null,
         hasComposer: state.hasComposer,
         hasSendButton: state.hasSendButton,
         isGenerating: state.isGenerating,
-        messageCount: Array.isArray(state.messages) ? state.messages.length : 0
+        messageCount: messages.length,
+        userMessageCount: messages.filter((m) => m?.role === 'user').length,
+        assistantMessageCount: messages.filter((m) => m?.role === 'assistant').length,
+        tailRoles: messages.slice(-4).map((m) => ({
+          role: m?.role ?? null,
+          textLength: typeof m?.text === 'string' ? m.text.length : 0
+        }))
       }
     } catch (err) {
       desktopError =

@@ -45,3 +45,20 @@ test('strips full Orca opening preamble block when followed by user ask', () => 
   assert.equal(result.strippedPreamble, true)
   assert.equal(result.sendText, 'Reply with PONG-123')
 })
+
+test('strips BOT_FIRST_RUN_RULES heading and bullets while keeping actual kickoff or user prompt', () => {
+  const wrapped = [
+    "[Orca: you are in your first run until your owner's first message here is handled.]",
+    '',
+    '## First run',
+    '',
+    '- You are new. Reply with one short sentence.',
+    '- Then write SOUL.md from what you know.',
+    '',
+    'Orca: you were just created. Start your first-run setup.'
+  ].join('\n')
+
+  const result = normalizePromptForDot([{ type: 'text', text: wrapped }], 'clean')
+  assert.equal(result.strippedPreamble, true)
+  assert.equal(result.sendText, 'Orca: you were just created. Start your first-run setup.')
+})

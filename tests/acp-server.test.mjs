@@ -191,3 +191,38 @@ test('session/cancel aborts waiting turn and invokes desktop stop button', async
     h.cleanup()
   }
 })
+
+test('completes turn when virtualized desktop message list trims top turns so count stays <= baseline', async () => {
+  const driver = createMockDriver({
+    messages: [
+      { index: 0, role: 'user', text: 'older prompt' },
+      { index: 1, role: 'assistant', text: 'older assistant reply' }
+    ],
+    onSend(text, state) {
+      // Simulate virtualized DOM dropping oldest user + assistant row while adding new turn at bottom.
+      state.messages.shift()
+      state.messages.shift()
+      state.messages.push({ index: 2, role: 'assistant', text: `Virtual reply: ${text}` })
+      state.isGenerating = false
+    }
+  })
+  const h = createHarness(driver, ['--conversation', 'Project Chat'])
+  try {
+    const created = await h.rpc(1, 'session/new', {})
+    const res = await h.rpc(2, 'session/prompt', {
+      sessionId: created.result.sessionId,
+      prompt: [{ type: 'text', text: 'PING-VIRTUAL' }]
+    })
+    assert.equal(res.result.stopReason, 'end_turn')
+    const chunks = h.frames
+      .filter(
+        (f) =>
+          f.method === 'session/update' &&
+          f.params?.update?.sessionUpdate === 'agent_message_chunk'
+      )
+      .map((f) => f.params.update.content.text)
+    assert.equal(chunks.join(''), 'Virtual reply: PING-VIRTUAL')
+  } finally {
+    h.cleanup()
+  }
+})

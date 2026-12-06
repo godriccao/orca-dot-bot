@@ -1,6 +1,6 @@
 {
   "name": "orca-dot-bot",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Local Agent Client Protocol (ACP) stdio bridge connecting a signed-in Windows ChatGPT Desktop (Dot) conversation to Orca native Bots without intermediate model turns.",
   "type": "module",
   "license": "MIT",

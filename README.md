@@ -80,6 +80,8 @@ Inspect the JSON output to verify:
 - `evidence.duplicateProtection.dedupeKey` recorded
 - `evidence.noIntermediateModel.spawnedModelSubprocesses === 0` and `externalModelApiCalls === 0`
 
+In end-to-end verification against an isolated Orca dev build (`dev/orca-dot-e2e` combining PR `#58166` and `#49643`) driving a signed-in Windows ChatGPT Desktop target on an interactive `Default` desktop, live Bot turns completed without spawning Codex/Claude model turns (`spawnedModelSubprocesses: 0`, `externalModelApiCalls: 0`), kept foreground focus on Orca, and worked across virtualized desktop message scrolling.
+
 ## Connecting to an Experimental Orca Dev Build (Custom ACP Bot)
 
 Configure a Custom ACP Agent entry pointing to:
@@ -102,7 +104,8 @@ Then create or select a Bot in Orca's native **Bots** list using that Custom ACP
 
 - **Windows only**: Uses Windows UI Automation (`System.Windows.Automation`); macOS and Linux are not supported.
 - **Interactive desktop required**: Must run in the same interactive Windows desktop session (`Default`) as ChatGPT Desktop. Sandboxed/headless desktops (such as isolated session desktops) cannot inspect user desktop windows and will fail closed with `desktop_isolated`.
-- **UI structure sensitivity**: Relies on ChatGPT Desktop's accessibility labels (`You said`, `ChatGPT said`, composer `ValuePattern`, Send/Stop buttons). Major ChatGPT Desktop UI redesigns may require updating selectors in `src/win-uia/ChatGptDotBridge.cs`.
+- **UI structure sensitivity**: Relies on ChatGPT Desktop's accessibility structure (composer-bearing `ControlType.Document`, `message-row` / `self` turns or standard accessibility labels, `ValuePattern` / background render-widget text input, and localized Send/Stop buttons). Major ChatGPT Desktop UI redesigns may require updating selectors in `src/win-uia/ChatGptDotBridge.cs`.
+- **Non-disruptive background input**: Prefers `ValuePattern` and background `Chrome_RenderWidgetHostHWND` input so replies do not pull ChatGPT Desktop to the foreground during normal use; if a controlled input requires foreground activation fallback, previous window focus and cursor position are restored immediately after sending.
 - **Single active turn per bound conversation**: Concurrent prompts to the same session are rejected by the single-flight guard to prevent interleaved messages.
 - **Text-only prompts**: `promptCapabilities.image` is `false`; attachments and tool calls are not bridged into ChatGPT Desktop.
 
