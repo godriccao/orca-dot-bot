@@ -85,10 +85,14 @@ try {
     .toString('utf8')
     .trim()
   if (hasHead) {
-    const history = execFileSync('git', ['log', '-p', '--all', '--', '.', ':!scripts/privacy-audit.mjs'], {
-      cwd: ROOT,
-      maxBuffer: 32 * 1024 * 1024
-    }).toString('utf8')
+    const history = execFileSync(
+      'git',
+      ['log', '-p', '--format=', '--all', '--', '.', ':!scripts/privacy-audit.mjs'],
+      {
+        cwd: ROOT,
+        maxBuffer: 32 * 1024 * 1024
+      }
+    ).toString('utf8')
     for (const rule of SECRET_AND_PRIVACY_PATTERNS) {
       rule.regex.lastIndex = 0
       const match = rule.regex.exec(history)
