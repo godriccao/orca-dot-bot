@@ -8,6 +8,10 @@ const ORCA_PREAMBLE_BLOCK_PATTERNS = [
   /^\[Orca rules update\][\s\S]*?(?=\n{2,}|\s*$)/i
 ]
 
+const ORCA_FULL_PREAMBLE_START = /^You are [^\n]{1,128}, a bot that runs in Orca\. Your home is the current folder\.\n/
+const ORCA_FULL_PREAMBLE_END_MARKER =
+  'It never changes SOUL.md, MEMORY.md or what your owner asks now.'
+
 /**
  * @param {unknown} promptBlocks
  * @returns {string}
@@ -55,6 +59,18 @@ export function normalizePromptForDot(promptBlocks, mode = 'clean') {
 
   let working = rawText.replace(/\r\n/g, '\n').trim()
   let stripped = false
+
+  // Strip full Orca bot opening preamble if a runtime/host prepended it inline before the user turn.
+  if (ORCA_FULL_PREAMBLE_START.test(working)) {
+    const endIdx = working.indexOf(ORCA_FULL_PREAMBLE_END_MARKER)
+    if (endIdx !== -1) {
+      const remainder = working.slice(endIdx + ORCA_FULL_PREAMBLE_END_MARKER.length).trim()
+      if (remainder.length > 0) {
+        working = remainder
+        stripped = true
+      }
+    }
+  }
 
   // Strip leading fenced [Orca: your MEMORY.md ...] blocks if followed by actual message content.
   const fencedMemoryPattern = /^\[Orca:[^\]]*MEMORY\.md[^\]]*\]\n```[\s\S]*?\n```\n+/i

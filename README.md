@@ -7,7 +7,7 @@ Connect a locally signed-in **Windows ChatGPT Desktop (Dot)** conversation to **
 > **Important: Experimental Developer Preview (Upstream Orca Dependency)**
 >
 > - **Orca `1.4.291` (current official release)** reserves `contributes.agentHarnesses` as an empty array in `orca-plugin.json` v2 and restricts Orca's native **Bots** list to compiled built-in agents (`BOT_AGENTS`). A pure Orca marketplace plugin **cannot** register a new native Bot backend on `1.4.291`.
-> - Therefore, **this package is NOT an official/community marketplace-installable Orca plugin for `1.4.291`**. It is an **open-source ACP stdio adapter** designed to pair with an upstream Orca enhancement that allows **Custom ACP Agents** in native Bots (see `upstream-patch/` and the linked Orca PR).
+> - Therefore, **this package is NOT an official/community marketplace-installable Orca plugin for `1.4.291`**. It is an **open-source ACP stdio adapter** designed to pair with upstream Orca support for **Custom ACP Agents** in native Bots (tracking [`stablyai/orca#45227`](https://github.com/stablyai/orca/issues/45227) and [`stablyai/orca#49643`](https://github.com/stablyai/orca/pull/49643)).
 > - Never hijack or impersonate another built-in agent (such as Codex or Claude) to pose as ChatGPT Desktop.
 
 | Component | Track | Works on Orca `1.4.291` Official? | Works on Patched / Experimental Dev Build? |
@@ -36,7 +36,7 @@ Connect a locally signed-in **Windows ChatGPT Desktop (Dot)** conversation to **
 Clone this repository locally (no `npm install` required; zero runtime dependencies):
 
 ```powershell
-git clone https://github.com/<owner>/orca-dot-bot.git
+git clone https://github.com/godriccao/orca-dot-bot.git
 cd orca-dot-bot
 node bin/chatgpt-dot-acp.mjs --version
 ```

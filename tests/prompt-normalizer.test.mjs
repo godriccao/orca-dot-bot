@@ -25,3 +25,23 @@ test('preserves full text verbatim in passthrough mode', () => {
   assert.equal(result.strippedPreamble, false)
   assert.equal(result.sendText, wrapped)
 })
+
+test('strips full Orca opening preamble block when followed by user ask', () => {
+  const wrapped = [
+    'You are Dot, a bot that runs in Orca. Your home is the current folder.',
+    '',
+    '## Tools',
+    '',
+    '- example tool line',
+    '',
+    '## Rules',
+    '',
+    '- Orca may later send "[Orca rules update]" with your name and new Tools and Rules: that copy replaces your name and the Tools and Rules here. It never changes SOUL.md, MEMORY.md or what your owner asks now.',
+    '',
+    'Reply with PONG-123'
+  ].join('\n')
+
+  const result = normalizePromptForDot([{ type: 'text', text: wrapped }], 'clean')
+  assert.equal(result.strippedPreamble, true)
+  assert.equal(result.sendText, 'Reply with PONG-123')
+})
